@@ -2,6 +2,7 @@
 Automated weekly pipeline that fetches WFP market prices from HDX for Rwanda and Uganda, standardises units to price per kg, flags MoM price spikes above 15%, saves CSVs and charts to outputs/, and emails deduplicated alerts.
 # GROUP MEMBERS 
 # Samuel
+# Ines 
 # Emmanuel
 # Ritha
 # Rifiat
