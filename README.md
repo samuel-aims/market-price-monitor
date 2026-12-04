@@ -1,13 +1,38 @@
 # Food Market Price Monitor (Rwanda & Uganda)
-Automated weekly pipeline that fetches WFP market prices from HDX for Rwanda and Uganda, standardises units to price per kg, flags MoM price spikes above 15%, saves CSVs and charts to outputs/, and emails deduplicated alerts.
-# GROUP MEMBERS 
-# Ines 
-# Samuel
-# Emmanuel
-# Ritha
-# Rifiat
-# Moeda
-## Setup & Usage
-1. Install dependencies: pip install -r requirements.txt
-2. Copy .env.example to .env and add your Gmail App Password.
-3. Run: python market_monitor.py
+
+Automated food market price monitoring and early-warning alert pipeline built using the [World Bank Reproducible Research Repository Template](https://github.com/worldbank/template). The pipeline ingests World Food Programme (WFP) food price data for **Rwanda** and **Uganda**, standardizes prices per kilogram, detects month-over-month price spikes exceeding **15%**, generates summary visualizations, and dispatches email alerts for newly detected anomalies.
+
+## Repository Structure
+
+- `CITATION.cff` — Project citation metadata
+- `LICENSE` & `WB-IGO-RIDER.md` — World Bank template license and rider
+- `pyproject.toml` — Python project metadata & dependencies
+- `src/market_monitor.py` — Main ETL, spike detection, visualization, and alert script
+- `data/`, `docs/`, `notebooks/` — Standard template directories
+- `outputs/` — Generated CSV datasets (`all_prices.csv`, `monthly_prices.csv`, `flagged_prices.csv`, `new_alerts.csv`), `sent_alerts.json`, and PNG summary charts
+
+## Usage & Getting Started
+
+1. Install dependencies: `pip install pandas matplotlib requests python-dotenv`
+2. Copy `.env.example` to `.env` and add your SMTP credentials if using email alerts (`.env` is ignored by Git).
+3. Run the pipeline from the root folder: `python src/market_monitor.py`
+
+## Methodology
+
+1. **Standardization:** Converts raw WFP market prices for Rwanda and Uganda into standardized price per kg (`price_per_kg`).
+2. **Monthly Aggregation:** Computes monthly average prices by country, market, and commodity (`outputs/monthly_prices.csv`).
+3. **Spike Detection (>15%):** Flags records where Month-over-Month price increases exceed 15% (`outputs/flagged_prices.csv`).
+4. **Alerting & Charts:** Saves unseen spikes to `outputs/new_alerts.csv`, logs sent alerts in `outputs/sent_alerts.json`, and exports summary PNG plots.
+
+## Contributors
+
+- **Samuel Nshimiyimana**
+- **Emmanuel Ayipey**
+- **Ritha Mwende**
+- **Rofiat Damilola Noah**
+- *Add Teammate 5 Name*
+- *Add Teammate 6 Name*
+
+## License
+
+This project adapts the [World Bank Project Template](https://github.com/worldbank/template). See `LICENSE` and `WB-IGO-RIDER.md` for details.

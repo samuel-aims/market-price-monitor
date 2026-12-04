@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use this software or dataset, please cite it using the metadata from this file."
+title: "Food Market Price Monitor (Rwanda & Uganda)"
+authors:
+  - affiliation: "African Institute for Mathematical Sciences (AIMS)"
+    family-names: "Nshimiyimana"
+    given-names: "Samuel"
+  - affiliation: "African Institute for Mathematical Sciences (AIMS)"
+    family-names: "Ayipey"
+    given-names: "Emmanuel"
+  - affiliation: "African Institute for Mathematical Sciences (AIMS)"
+    family-names: "Mwende"
+    given-names: "Ritha"
+  - affiliation: "African Institute for Mathematical Sciences (AIMS)"
+    family-names: "Noah"
+    given-names: "Rofiat Damilola"
+  - affiliation: "African Institute for Mathematical Sciences (AIMS)"
+    family-names: "Mate5LastName"
+    given-names: "Mate5FirstName"
+  - affiliation: "African Institute for Mathematical Sciences (AIMS)"
+    family-names: "Mate6LastName"
+    given-names: "Mate6FirstName"
+keywords:
+  - Food Security
+  - Market Price Monitoring
+  - World Food Programme (WFP)
+  - Rwanda
+  - Uganda
+  - Reproducible Research
+repository-code: "https://github.com/samuel-aims/market-price-monitor"
