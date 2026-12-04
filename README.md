@@ -15,7 +15,18 @@ Automated food market price monitoring and early-warning alert pipeline built us
 
 1. Install dependencies: `pip install pandas matplotlib requests python-dotenv`
 2. Copy `.env.example` to `.env` and add your SMTP credentials if using email alerts (`.env` is ignored by Git).
-3. Run the pipeline from the root folder: `python src/market_monitor.py`
+3. Run the pipeline from the root folder: `python market_monitor.py`
+
+## Streamlit Dashboard
+
+Install the project dependencies and start the dashboard from the repository root:
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+The dashboard reads the generated CSV files in `outputs/`. Run the market monitor pipeline to create or refresh those files. To deploy on Streamlit Community Cloud, select this repository and set `app.py` as the app file; dependencies are installed from `requirements.txt`.
 
 ## Methodology
 
