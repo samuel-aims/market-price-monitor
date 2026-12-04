@@ -1,6 +1,5 @@
-requests
-pandas
-numpy
-matplotlib
-python-dotenv
 streamlit
+pandas
+requests
+urllib3
+plotly

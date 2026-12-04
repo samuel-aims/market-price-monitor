@@ -172,3 +172,123 @@ st.download_button(
 
 with st.expander("View filtered price observations"):
     st.dataframe(filtered_prices, width="stretch", hide_index=True)
+
+
+
+# --- Self-Service Alert Subscription & Admin Controls ---
+import hmac, json, os, re, smtplib, sys
+from email.message import EmailMessage
+from pathlib import Path
+import pandas as pd
+import streamlit as st
+
+_ROOT = Path(__file__).resolve().parent
+_ENV_FILE = _ROOT / ".env"
+if _ENV_FILE.exists():
+    for _line in _ENV_FILE.read_text().splitlines():
+        _line = _line.strip()
+        if _line and not _line.startswith("#") and "=" in _line:
+            _k, _v = _line.split("=", 1)
+            os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
+
+try:
+    for _k in ("EMAIL_SENDER", "EMAIL_PASSWORD", "EMAIL_RECEIVER", "EMAIL_ADMIN_PASSWORD"):
+        if _k in st.secrets:
+            os.environ[_k] = str(st.secrets[_k])
+except Exception:
+    pass
+
+_SUB_FILE = _ROOT / "outputs" / "subscribers.json"
+_SUB_FILE.parent.mkdir(parents=True, exist_ok=True)
+
+def _load_subscribers():
+    base = {r.strip().lower() for r in os.getenv("EMAIL_RECEIVER", "").split(",") if r.strip()}
+    if _SUB_FILE.exists():
+        try:
+            base.update(e.strip().lower() for e in json.loads(_SUB_FILE.read_text()) if e.strip())
+        except Exception:
+            pass
+    return sorted(base)
+
+def _save_subscribers(emails):
+    _SUB_FILE.write_text(json.dumps(sorted(set(emails)), indent=2))
+
+with st.sidebar:
+    st.divider()
+    st.subheader("📩 Price Alert Subscriptions")
+    subs = _load_subscribers()
+
+    new_email = st.text_input("Enter email to receive alerts:", placeholder="name@example.com")
+    if st.button("Subscribe", use_container_width=True):
+        addr = new_email.strip().lower()
+        if re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", addr):
+            if addr not in subs:
+                subs.append(addr)
+                _save_subscribers(subs)
+                st.success(f"Subscribed {addr}!")
+            else:
+                st.info("Already subscribed.")
+        else:
+            st.error("Enter a valid email address.")
+
+    with st.expander("🔒 Admin Controls"):
+        admin_input = st.text_input("Admin password:", type="password", key="admin_pwd_input")
+        expected_pwd = os.getenv("EMAIL_ADMIN_PASSWORD", "")
+        is_admin = bool(expected_pwd) and hmac.compare_digest(admin_input, expected_pwd)
+
+        if not expected_pwd:
+            st.warning("Set EMAIL_ADMIN_PASSWORD in .env or Streamlit Secrets.")
+        elif admin_input and not is_admin:
+            st.error("Incorrect admin password.")
+        elif is_admin:
+            st.success("Admin unlocked")
+            rem_email = st.selectbox("Select subscriber to remove:", [""] + subs)
+            if st.button("Unsubscribe Selected", use_container_width=True) and rem_email:
+                subs = [s for s in subs if s != rem_email]
+                _save_subscribers(subs)
+                st.warning(f"Removed {rem_email}.")
+                st.rerun()
+
+            st.caption(f"Active subscribers ({len(subs)}):")
+            for s in subs:
+                st.text(f"• {s}")
+
+            if st.button("Send Latest Alerts Now", type="primary", use_container_width=True):
+                sys.path.insert(0, str(_ROOT / "src"))
+                from email_formatter import build_styled_email_html
+
+                alert_csv = _ROOT / "outputs" / "new_alerts.csv"
+                if not alert_csv.exists():
+                    alert_csv = _ROOT / "src" / "outputs" / "new_alerts.csv"
+
+                df_alerts = pd.read_csv(alert_csv) if alert_csv.exists() else pd.DataFrame()
+                if df_alerts.empty:
+                    flagged_csv = _ROOT / "outputs" / "flagged_prices.csv"
+                    if not flagged_csv.exists():
+                        flagged_csv = _ROOT / "src" / "outputs" / "flagged_prices.csv"
+                    if flagged_csv.exists():
+                        df_flag = pd.read_csv(flagged_csv)
+                        if not df_flag.empty and "month" in df_flag.columns:
+                            latest_m = df_flag.groupby("country")["month"].transform("max")
+                            df_alerts = df_flag[df_flag["month"] == latest_m].copy()
+
+                sender = os.getenv("EMAIL_SENDER")
+                password = os.getenv("EMAIL_PASSWORD")
+                if df_alerts.empty:
+                    st.error("No flagged price spikes available to send.")
+                elif not all([sender, password]) or not subs:
+                    st.error("Missing sender credentials or subscribers.")
+                else:
+                    html_body, clean_df = build_styled_email_html(df_alerts, 15.0)
+                    msg = EmailMessage()
+                    msg["Subject"] = f"Food Market Price Alert ({len(clean_df)} Spikes >15%)"
+                    msg["From"] = f"WFP Market Price Monitor <{sender}>"
+                    msg["Reply-To"] = sender
+                    msg["To"] = ", ".join(subs)
+                    msg.set_content(f"{len(clean_df)} food price increases above 15%. See attached CSV.")
+                    msg.add_alternative(html_body, subtype="html")
+                    msg.add_attachment(clean_df.to_csv(index=False).encode(), maintype="text", subtype="csv", filename="new_price_alerts.csv")
+                    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60) as server:
+                        server.login(sender, password)
+                        server.send_message(msg, from_addr=sender, to_addrs=subs)
+                    st.success(f"Sent {len(clean_df)} formatted alerts to {len(subs)} subscriber(s)!")

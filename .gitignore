@@ -1,14 +1,4 @@
 .env
 __pycache__/
 *.pyc
-outputs/cron.log
-.vscode/
-
-# Keep generated outputs visible for submission, hide secrets
-.env
-
-# Keep generated outputs visible for submission, hide secrets
-!outputs/
-!outputs/*.csv
-!outputs/*.png
-.env
+streamlit.log

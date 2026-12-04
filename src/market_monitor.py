@@ -1,8 +1,17 @@
 """Food Market Price Monitor: Rwanda and Uganda."""
 import os
+from pathlib import Path
+_env_file = Path(__file__).resolve().parent.parent / ".env"
+if _env_file.exists():
+    for _line in _env_file.read_text().splitlines():
+        _line = _line.strip()
+        if _line and not _line.startswith("#") and "=" in _line:
+            _k, _v = _line.split("=", 1)
+            os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
 import json
 import re
 import smtplib
+from email_formatter import build_styled_email_html
 from pathlib import Path
 from io import BytesIO
 from email.message import EmailMessage
@@ -39,7 +48,7 @@ def collect_data(country, dataset):
     for resource in result['result']['resources']:
         if resource.get('format', '').upper() != 'CSV':
             continue
-        response = requests.get(resource['url'],headers =HEADERS, timeout=120)
+        response = requests.get(resource['url'],headers =HEADERS, timeout=(30, 600))
         response.raise_for_status()
         df = pd.read_csv(BytesIO(response.content), low_memory=False)
         df.columns = df.columns.str.strip().str.lower()
@@ -158,11 +167,24 @@ def visualise(monthly, flagged):
         plt.close(fig)
 
 
+
+def get_all_recipients():
+    env_rec = os.getenv('EMAIL_RECEIVER', '')
+    emails = {r.strip().lower() for r in env_rec.split(',') if r.strip()}
+    sub_file = Path(__file__).resolve().parent.parent / 'outputs' / 'subscribers.json'
+    if sub_file.exists():
+        try:
+            emails.update(e.strip().lower() for e in json.loads(sub_file.read_text()) if e.strip())
+        except Exception:
+            pass
+    return sorted(emails)
+
+
 def send_email(alerts):
     sender = os.getenv('EMAIL_SENDER')
     password = os.getenv('EMAIL_PASSWORD')
-    receiver = os.getenv('EMAIL_RECEIVER')
-    if not all([sender, password, receiver]):
+    recipients = get_all_recipients()
+    if not all([sender, password]) or not recipients:
         print('Email credentials missing; alerts saved locally.')
         return False
     cols = ['country', 'market', 'commodity', 'pricetype', 'month', 'currency',
@@ -170,14 +192,16 @@ def send_email(alerts):
     table = alerts[cols].round(2)
     msg = EmailMessage()
     msg['Subject'] = 'Food Market Price Alert'
-    msg['From'] = sender
-    msg['To'] = receiver
+    msg['From'] = f'WFP Market Price Monitor <{sender}>'
+    msg['Reply-To'] = sender
+    msg['To'] = ', '.join(recipients)
     msg.set_content(f'{len(alerts)} new food price increases above {THRESHOLD}%. See attached CSV.')
-    msg.add_alternative(f'<h2>Food Market Price Alert</h2>{table.to_html(index=False)}', subtype='html')
+    html_body, _ = build_styled_email_html(alerts, THRESHOLD)
+    msg.add_alternative(html_body, subtype='html')
     msg.add_attachment(table.to_csv(index=False).encode(), maintype='text', subtype='csv', filename='new_price_alerts.csv')
     with smtplib.SMTP_SSL('smtp.gmail.com', 465, timeout=60) as server:
         server.login(sender, password)
-        server.send_message(msg)
+        server.send_message(msg, from_addr=sender, to_addrs=recipients)
     return True
 
 
