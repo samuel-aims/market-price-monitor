@@ -39,7 +39,7 @@ The dashboard reads the generated CSV files in `outputs/`. Run the market monito
 
 1. **Samuel Nshimiyimana**
 2. **Emmanuel Ayipey**
-3. **Ritha Mwende**
+3. **Rita Mwende**
 4. **Rofiat Damilola Noah**
 5. **Ines Mbabazi**
 6. **Oratile Moeda** 
