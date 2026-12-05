@@ -1,6 +1,15 @@
+import base64
+import hmac
+import json
+import os
+import re
+import smtplib
+import sys
+from email.message import EmailMessage
 from pathlib import Path
 
 import pandas as pd
+import requests
 import streamlit as st
 
 
@@ -174,14 +183,7 @@ with st.expander("View filtered price observations"):
     st.dataframe(filtered_prices, width="stretch", hide_index=True)
 
 
-
 # --- Self-Service Alert Subscription & Admin Controls ---
-import hmac, json, os, re, smtplib, sys
-from email.message import EmailMessage
-from pathlib import Path
-import pandas as pd
-import streamlit as st
-
 _ROOT = Path(__file__).resolve().parent
 _ENV_FILE = _ROOT / ".env"
 if _ENV_FILE.exists():
@@ -192,7 +194,7 @@ if _ENV_FILE.exists():
             os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
 
 try:
-    for _k in ("EMAIL_SENDER", "EMAIL_PASSWORD", "EMAIL_RECEIVER", "EMAIL_ADMIN_PASSWORD"):
+    for _k in ("EMAIL_SENDER", "EMAIL_PASSWORD", "EMAIL_RECEIVER", "EMAIL_ADMIN_PASSWORD", "GITHUB_TOKEN"):
         if _k in st.secrets:
             os.environ[_k] = str(st.secrets[_k])
 except Exception:
@@ -200,6 +202,35 @@ except Exception:
 
 _SUB_FILE = _ROOT / "outputs" / "subscribers.json"
 _SUB_FILE.parent.mkdir(parents=True, exist_ok=True)
+
+
+def _sync_subscribers_to_github(json_text, file_path="outputs/subscribers.json"):
+    token = os.getenv("GITHUB_TOKEN", "").strip()
+    if not token:
+        return False
+
+    url = f"https://api.github.com/repos/samuel-aims/market-price-monitor/contents/{file_path}"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+    }
+
+    sha = None
+    get_res = requests.get(url, headers=headers, timeout=15)
+    if get_res.status_code == 200:
+        sha = get_res.json().get("sha")
+
+    payload = {
+        "message": "chore: update subscribers.json from Streamlit dashboard",
+        "content": base64.b64encode(json_text.encode("utf-8")).decode("utf-8"),
+        "branch": "main",
+    }
+    if sha:
+        payload["sha"] = sha
+
+    put_res = requests.put(url, headers=headers, json=payload, timeout=15)
+    return put_res.status_code in (200, 201)
+
 
 def _load_subscribers():
     base = {r.strip().lower() for r in os.getenv("EMAIL_RECEIVER", "").split(",") if r.strip()}
@@ -210,8 +241,12 @@ def _load_subscribers():
             pass
     return sorted(base)
 
+
 def _save_subscribers(emails):
-    _SUB_FILE.write_text(json.dumps(sorted(set(emails)), indent=2))
+    payload = json.dumps(sorted(set(emails)), indent=2)
+    _SUB_FILE.write_text(payload)
+    _sync_subscribers_to_github(payload)
+
 
 with st.sidebar:
     st.divider()
