@@ -272,8 +272,8 @@ with st.sidebar:
                             latest_m = df_flag.groupby("country")["month"].transform("max")
                             df_alerts = df_flag[df_flag["month"] == latest_m].copy()
 
-                sender = os.getenv("EMAIL_SENDER")
-                password = os.getenv("EMAIL_PASSWORD")
+                sender = (os.getenv("EMAIL_SENDER") or "").strip()
+                password = (os.getenv("EMAIL_PASSWORD") or "").replace(" ", "").strip()
                 if df_alerts.empty:
                     st.error("No flagged price spikes available to send.")
                 elif not all([sender, password]) or not subs:
@@ -288,7 +288,18 @@ with st.sidebar:
                     msg.set_content(f"{len(clean_df)} food price increases above 15%. See attached CSV.")
                     msg.add_alternative(html_body, subtype="html")
                     msg.add_attachment(clean_df.to_csv(index=False).encode(), maintype="text", subtype="csv", filename="new_price_alerts.csv")
-                    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60) as server:
-                        server.login(sender, password)
-                        server.send_message(msg, from_addr=sender, to_addrs=subs)
-                    st.success(f"Sent {len(clean_df)} formatted alerts to {len(subs)} subscriber(s)!")
+                    try:
+                        try:
+                            with smtplib.SMTP("smtp.gmail.com", 587, timeout=30) as server:
+                                server.ehlo()
+                                server.starttls()
+                                server.ehlo()
+                                server.login(sender, password)
+                                server.send_message(msg, from_addr=sender, to_addrs=subs)
+                        except Exception:
+                            with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as server:
+                                server.login(sender, password)
+                                server.send_message(msg, from_addr=sender, to_addrs=subs)
+                        st.success(f"Sent {len(clean_df)} formatted alerts to {len(subs)} subscriber(s)!")
+                    except Exception as e:
+                        st.error(f"Email send failed ({type(e).__name__}): {e}. Check EMAIL_PASSWORD in Streamlit Secrets (must be a 16-char Google App Password with no spaces).")
