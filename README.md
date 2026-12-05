@@ -41,8 +41,8 @@ The dashboard reads the generated CSV files in `outputs/`. Run the market monito
 - **Emmanuel Ayipey**
 - **Ritha Mwende**
 - **Rofiat Damilola Noah**
-- *Add Teammate 5 Name*
-- *Add Teammate 6 Name*
+- Ines Mbabazi
+- Oratile Moeda
 
 ## License
 
