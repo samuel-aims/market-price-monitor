@@ -181,9 +181,9 @@ st.download_button(
 
 with st.expander("View filtered price observations"):
     st.dataframe(filtered_prices, width="stretch", hide_index=True)
-
-
 # --- Self-Service Alert Subscription & Admin Controls ---
+import hashlib
+
 _ROOT = Path(__file__).resolve().parent
 _ENV_FILE = _ROOT / ".env"
 if _ENV_FILE.exists():
@@ -201,13 +201,14 @@ except Exception:
     pass
 
 _SUB_FILE = _ROOT / "outputs" / "subscribers.json"
+_HISTORY_FILE = _ROOT / "outputs" / "sent_history.json"
 _SUB_FILE.parent.mkdir(parents=True, exist_ok=True)
 
 
-def _sync_subscribers_to_github(json_text, file_path="outputs/subscribers.json"):
+def _sync_file_to_github(content_text, file_path, commit_msg):
     token = os.getenv("GITHUB_TOKEN", "").strip()
     if not token:
-        return False
+        return False, "GITHUB_TOKEN is missing from Streamlit Secrets."
 
     url = f"https://api.github.com/repos/samuel-aims/market-price-monitor/contents/{file_path}"
     headers = {
@@ -219,17 +220,21 @@ def _sync_subscribers_to_github(json_text, file_path="outputs/subscribers.json")
     get_res = requests.get(url, headers=headers, timeout=15)
     if get_res.status_code == 200:
         sha = get_res.json().get("sha")
+    elif get_res.status_code != 404:
+        return False, f"GitHub GET failed ({get_res.status_code}): {get_res.json().get('message', '')}"
 
     payload = {
-        "message": "chore: update subscribers.json from Streamlit dashboard",
-        "content": base64.b64encode(json_text.encode("utf-8")).decode("utf-8"),
+        "message": commit_msg,
+        "content": base64.b64encode(content_text.encode("utf-8")).decode("utf-8"),
         "branch": "main",
     }
     if sha:
         payload["sha"] = sha
 
     put_res = requests.put(url, headers=headers, json=payload, timeout=15)
-    return put_res.status_code in (200, 201)
+    if put_res.status_code in (200, 201):
+        return True, "Synced to GitHub!"
+    return False, f"GitHub PUT failed ({put_res.status_code}): {put_res.json().get('message', '')}"
 
 
 def _load_subscribers():
@@ -245,7 +250,40 @@ def _load_subscribers():
 def _save_subscribers(emails):
     payload = json.dumps(sorted(set(emails)), indent=2)
     _SUB_FILE.write_text(payload)
-    _sync_subscribers_to_github(payload)
+    ok, msg = _sync_file_to_github(
+        payload,
+        "outputs/subscribers.json",
+        "chore: update subscribers.json from Streamlit dashboard",
+    )
+    if not ok:
+        st.warning(f"Saved locally, but GitHub sync failed: {msg}")
+
+
+def _load_sent_history():
+    if _HISTORY_FILE.exists():
+        try:
+            data = json.loads(_HISTORY_FILE.read_text())
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return {}
+
+
+def _save_sent_history(history_dict):
+    payload = json.dumps(history_dict, indent=2, sort_keys=True)
+    _HISTORY_FILE.write_text(payload)
+    _sync_file_to_github(
+        payload,
+        "outputs/sent_history.json",
+        "chore: update sent_history.json from Streamlit dashboard",
+    )
+
+
+def _compute_alert_hash(df):
+    cols = [c for c in ["country", "month", "market", "commodity", "pricetype", "price_per_kg", "percentage_change"] if c in df.columns]
+    normalized = df[cols].sort_values(by=cols).to_csv(index=False) if cols else df.to_csv(index=False)
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
 
 
 with st.sidebar:
@@ -281,6 +319,10 @@ with st.sidebar:
             if st.button("Unsubscribe Selected", use_container_width=True) and rem_email:
                 subs = [s for s in subs if s != rem_email]
                 _save_subscribers(subs)
+                history = _load_sent_history()
+                if rem_email in history:
+                    del history[rem_email]
+                    _save_sent_history(history)
                 st.warning(f"Removed {rem_email}.")
                 st.rerun()
 
@@ -315,26 +357,45 @@ with st.sidebar:
                     st.error("Missing sender credentials or subscribers.")
                 else:
                     html_body, clean_df = build_styled_email_html(df_alerts, 15.0)
-                    msg = EmailMessage()
-                    msg["Subject"] = f"Food Market Price Alert ({len(clean_df)} Spikes >15%)"
-                    msg["From"] = f"WFP Market Price Monitor <{sender}>"
-                    msg["Reply-To"] = sender
-                    msg["To"] = ", ".join(subs)
-                    msg.set_content(f"{len(clean_df)} food price increases above 15%. See attached CSV.")
-                    msg.add_alternative(html_body, subtype="html")
-                    msg.add_attachment(clean_df.to_csv(index=False).encode(), maintype="text", subtype="csv", filename="new_price_alerts.csv")
-                    try:
+                    alert_hash = _compute_alert_hash(clean_df)
+                    history = _load_sent_history()
+
+                    # Only send to subscribers who have NOT yet received this exact alert version
+                    pending_subs = [s for s in subs if history.get(s) != alert_hash]
+                    skipped_count = len(subs) - len(pending_subs)
+
+                    if not pending_subs:
+                        st.info("All active subscribers have already received the latest alert update. No duplicate emails sent.")
+                    else:
+                        msg = EmailMessage()
+                        msg["Subject"] = f"Food Market Price Alert ({len(clean_df)} Spikes >15%)"
+                        msg["From"] = f"WFP Market Price Monitor <{sender}>"
+                        msg["Reply-To"] = sender
+                        msg["To"] = sender
+                        msg["Bcc"] = ", ".join(pending_subs)
+                        msg.set_content(f"{len(clean_df)} food price increases above 15%. See attached CSV.")
+                        msg.add_alternative(html_body, subtype="html")
+                        msg.add_attachment(clean_df.to_csv(index=False).encode(), maintype="text", subtype="csv", filename="new_price_alerts.csv")
                         try:
-                            with smtplib.SMTP("smtp.gmail.com", 587, timeout=30) as server:
-                                server.ehlo()
-                                server.starttls()
-                                server.ehlo()
-                                server.login(sender, password)
-                                server.send_message(msg, from_addr=sender, to_addrs=subs)
-                        except Exception:
-                            with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as server:
-                                server.login(sender, password)
-                                server.send_message(msg, from_addr=sender, to_addrs=subs)
-                        st.success(f"Sent {len(clean_df)} formatted alerts to {len(subs)} subscriber(s)!")
-                    except Exception as e:
-                        st.error(f"Email send failed ({type(e).__name__}): {e}. Check EMAIL_PASSWORD in Streamlit Secrets (must be a 16-char Google App Password with no spaces).")
+                            try:
+                                with smtplib.SMTP("smtp.gmail.com", 587, timeout=30) as server:
+                                    server.ehlo()
+                                    server.starttls()
+                                    server.ehlo()
+                                    server.login(sender, password)
+                                    server.send_message(msg, from_addr=sender, to_addrs=pending_subs)
+                            except Exception:
+                                with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as server:
+                                    server.login(sender, password)
+                                    server.send_message(msg, from_addr=sender, to_addrs=pending_subs)
+
+                            for s in pending_subs:
+                                history[s] = alert_hash
+                            _save_sent_history(history)
+
+                            st.success(
+                                f"Sent {len(clean_df)} formatted alerts to {len(pending_subs)} new/updated subscriber(s) "
+                                f"(skipped {skipped_count} already notified)."
+                            )
+                        except Exception as e:
+                            st.error(f"Email send failed ({type(e).__name__}): {e}. Check EMAIL_PASSWORD in Streamlit Secrets (must be a 16-char Google App Password with no spaces).")
