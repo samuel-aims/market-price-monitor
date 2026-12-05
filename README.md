@@ -54,6 +54,3 @@ The dashboard reads the generated CSV files in `outputs/`. Run the market monito
 - **Data Attribution:** Food market price datasets are sourced from the **World Food Programme (WFP)** via the Humanitarian Data Exchange (HDX) under the Creative Commons Attribution for Intergovernmental Organisations (**CC BY-IGO**) license.
 
 
-
-
-This project adapts the [World Bank Project Template](https://github.com/worldbank/template). See `LICENSE` and `WB-IGO-RIDER.md` for details.
