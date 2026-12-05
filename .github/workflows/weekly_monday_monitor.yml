@@ -1,0 +1,44 @@
+name: Weekly Monday WFP Price Monitor
+
+on:
+  schedule:
+    # Runs every Monday at 06:00 UTC (08:00 AM Kigali / CAT)
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  monitor-and-alert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run WFP Price Monitor & Send Email Alerts
+        env:
+          EMAIL_SENDER: ${{ secrets.EMAIL_SENDER }}
+          EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
+          EMAIL_RECEIVER: ${{ secrets.EMAIL_RECEIVER }}
+        run: |
+          if [ -f src/market_monitor.py ]; then
+            python src/market_monitor.py
+          else
+            python market_monitor.py
+          fi
+
+      - name: Commit updated CSVs, charts, and alert history
+        run: |
+          git config user.name "WFP Monitor Bot"
+          git config user.email "actions@github.com"
+          git add outputs/ src/outputs/ || true
+          git diff --staged --quiet || (git commit -m "Weekly Monday automated WFP price update" && git push)
