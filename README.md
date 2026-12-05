@@ -42,7 +42,7 @@ The dashboard reads the generated CSV files in `outputs/`. Run the market monito
 3. **Ritha Mwende**
 4. **Rofiat Damilola Noah**
 5. **Ines Mbabazi**
-6. **Oratile Moeda**
+6. **Oratile Moeda** 
 
 ## License
 
