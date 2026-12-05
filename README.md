@@ -48,6 +48,11 @@ The dashboard reads the generated CSV files in `outputs/`. Run the market monito
 
 ## License
 
+## License & Data Attribution
+
+- **Code License:** This project adapts the World Bank Reproducible Research Repository Template and is distributed under the **MIT License** (subject to the terms in `WB-IGO-RIDER.md`). See [LICENSE](LICENSE) and [WB-IGO-RIDER.md](WB-IGO-RIDER.md) for full details.
+- **Data Attribution:** Food market price datasets are sourced from the **World Food Programme (WFP)** via the Humanitarian Data Exchange (HDX) under the Creative Commons Attribution for Intergovernmental Organisations (**CC BY-IGO**) license.
+
 
 
 
