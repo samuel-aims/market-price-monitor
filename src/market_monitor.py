@@ -9,6 +9,7 @@ if _env_file.exists():
             _k, _v = _line.split("=", 1)
             os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
 import json
+import hashlib
 import re
 import smtplib
 from email_formatter import build_styled_email_html
@@ -26,9 +27,11 @@ COUNTRIES = {'Rwanda': 'wfp-food-prices-for-rwanda',
              'Uganda': 'wfp-food-prices-for-uganda'}
 FOODS = ['maize', 'beans', 'rice', 'cassava flour', 'potatoes']
 THRESHOLD = 15
-OUTPUT = Path(__file__).resolve().parent / 'outputs'
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+OUTPUT = PROJECT_ROOT / 'outputs'
 OUTPUT.mkdir(exist_ok=True)
-HISTORY = OUTPUT / 'sent_alerts.json'
+SENT_HISTORY = OUTPUT / 'sent_history.json'
+SUBSCRIBERS_FILE = OUTPUT / 'subscribers.json'
 API = 'https://data.humdata.org/api/3/action/package_show'
 GROUPS = ['country', 'province', 'district', 'market', 'category',
           'commodity', 'pricetype', 'currency', 'standard_unit']
@@ -180,12 +183,34 @@ def get_all_recipients():
     return sorted(emails)
 
 
-def send_email(alerts):
+def compute_batch_hash(alerts):
+    cols = [c for c in ['country', 'market', 'commodity', 'pricetype', 'month', 'price_per_kg', 'percentage_change'] if c in alerts.columns]
+    canonical = alerts[cols].astype(str).sort_values(cols).to_csv(index=False)
+    return hashlib.sha256(canonical.encode('utf-8')).hexdigest()[:16]
+
+
+def load_sent_history():
+    if SENT_HISTORY.exists():
+        try:
+            data = json.loads(SENT_HISTORY.read_text())
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return {}
+
+
+def save_sent_history(history):
+    temp = SENT_HISTORY.with_suffix('.tmp')
+    temp.write_text(json.dumps(history, indent=2, sort_keys=True))
+    temp.replace(SENT_HISTORY)
+
+
+def send_email(alerts, recipients):
     sender = os.getenv('EMAIL_SENDER')
     password = os.getenv('EMAIL_PASSWORD')
-    recipients = get_all_recipients()
     if not all([sender, password]) or not recipients:
-        print('Email credentials missing; alerts saved locally.')
+        print('Email credentials or recipients missing; alerts saved locally.')
         return False
     cols = ['country', 'market', 'commodity', 'pricetype', 'month', 'currency',
             'previous_price', 'price_per_kg', 'percentage_change']
@@ -195,7 +220,7 @@ def send_email(alerts):
     msg['From'] = f'WFP Market Price Monitor <{sender}>'
     msg['Reply-To'] = sender
     msg['To'] = ', '.join(recipients)
-    msg.set_content(f'{len(alerts)} new food price increases above {THRESHOLD}%. See attached CSV.')
+    msg.set_content(f'{len(alerts)} food price increases above {THRESHOLD}%. See attached CSV.')
     html_body, _ = build_styled_email_html(alerts, THRESHOLD)
     msg.add_alternative(html_body, subtype='html')
     msg.add_attachment(table.to_csv(index=False).encode(), maintype='text', subtype='csv', filename='new_price_alerts.csv')
@@ -208,20 +233,34 @@ def send_email(alerts):
 def process_alerts(monthly, flagged):
     latest = monthly.groupby('country')['month'].max()
     alerts = flagged[flagged['month'] == flagged['country'].map(latest)].copy()
-    alerts['alert_id'] = [json.dumps(row) for row in alerts[GROUPS + ['month']].astype(str).itertuples(index=False, name=None)]
-    history = set(json.loads(HISTORY.read_text())) if HISTORY.exists() else set()
-    new = alerts[~alerts['alert_id'].isin(history)].copy()
-    new.to_csv(OUTPUT / 'new_alerts.csv', index=False)
-    if new.empty:
-        print('No new alerts.')
+    alerts.to_csv(OUTPUT / 'new_alerts.csv', index=False)
+    if alerts.empty:
+        print('No price spikes above threshold in the latest month.')
         return
-    if send_email(new):
-        history.update(new['alert_id'])
-        temp = HISTORY.with_suffix('.tmp')
-        temp.write_text(json.dumps(sorted(history), indent=2))
-        temp.replace(HISTORY)
-        print('Email sent; alert history updated.')
+    batch_hash = compute_batch_hash(alerts)
+    history = load_sent_history()
+    recipients = get_all_recipients()
+    def already_sent(email):
+        val = history.get(email)
+        if isinstance(val, list):
+            return batch_hash in val
+        return val == batch_hash
 
+    unsent_recipients = [e for e in recipients if not already_sent(e)]
+    if not unsent_recipients:
+        print(f'All {len(recipients)} subscribers already received latest alert batch ({batch_hash}).')
+        return
+    print(f'Sending latest alerts ({batch_hash}) to {len(unsent_recipients)} new/un-notified recipient(s)...')
+    if send_email(alerts, unsent_recipients):
+        for email in unsent_recipients:
+            val = history.get(email)
+            if isinstance(val, list):
+                if batch_hash not in val:
+                    val.append(batch_hash)
+            else:
+                history[email] = batch_hash
+        save_sent_history(history)
+        print(f'Email sent to {len(unsent_recipients)} recipient(s); sent_history.json updated.')
 
 def main():
     raw = pd.concat([collect_data(c, d) for c, d in COUNTRIES.items()], ignore_index=True)
