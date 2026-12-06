@@ -3,3 +3,4 @@ pandas
 requests
 urllib3
 plotly
+python-dotenv
