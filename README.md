@@ -34,8 +34,7 @@ The dashboard reads the generated CSV files in `outputs/`. Run the market monito
 2. **Monthly Aggregation:** Computes monthly average prices by country, market, and commodity (`outputs/monthly_prices.csv`).
 3. **Spike Detection (>15%):** Flags records where Month-over-Month price increases exceed 15% (`outputs/flagged_prices.csv`).
 4. **Alerting & Charts:** Saves unseen spikes to `outputs/new_alerts.csv`, logs sent alerts in `outputs/sent_alerts.json`, and exports summary PNG plots.
-
-## Contributors## Contributors (Group 3 — AIMS Rwanda)
+## Contributors (Group 3 — AIMS Rwanda)
 
 1. **Samuel Nshimiyimana** — [@samuel-aims](https://github.com/samuel-aims)
 2. **Emmanuel Ayipey** — [@Ayipey0604](https://github.com/Ayipey0604)
