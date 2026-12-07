@@ -37,11 +37,9 @@ The dashboard reads the generated CSV files in `outputs/`. Run the market monito
 ## Contributors (Group 3 — AIMS Rwanda)
 
 1. **Samuel Nshimiyimana** — [@samuel-aims](https://github.com/samuel-aims)
-2. **Emmanuel Ayipey** — [@Ayipey0604](https://github.com/Ayipey0604)
-3. **Rita Mwende Katunge** — [@ritamwende-pixel](https://github.com/ritamwende-pixel)
-4. **Oratile Moeda** — [@oratilemoeda-spec](https://github.com/oratilemoeda-spec)
-5. **Ines Mbabazi** — [@inesmbabazi](https://github.com/inesmbabazi)
-6. **Rofiat Oluwadamilola Noah** — [@noahdamilola0](https://github.com/noahdamilola0)
+2. **Rita Mwende Katunge** — [@ritamwende-pixel](https://github.com/ritamwende-pixel)
+3. **Oratile Moeda** — [@oratilemoeda-spec](https://github.com/oratilemoeda-spec)
+4. **Ines Mbabazi** — [@inesmbabazi](https://github.com/inesmbabazi)
 
    
 ## License
