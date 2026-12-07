@@ -3,7 +3,7 @@ name: Weekly Monday WFP Price Monitor
 on:
   schedule:
     # Runs every Monday at 06:00 UTC (08:00 AM Kigali / CAT)
-    - cron: "0 6 * * 1"
+    - cron: "45 21 * * 1"
   workflow_dispatch:
 
 permissions:
